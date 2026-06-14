@@ -1,0 +1,7 @@
+TODO Sentry setup
+- [x] Insert Sentry init at top of apps/api/src/main.ts
+- [x] Insert Sentry init at top of apps/web/src/app/layout.tsx
+- [ ] Install npm packages: apps/api @sentry/node
+- [ ] Install npm packages: apps/web @sentry/nextjs
+- [ ] Add env vars to root .env: SENTRY_DSN and NEXT_PUBLIC_SENTRY_DSN
+
