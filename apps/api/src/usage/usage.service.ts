@@ -5,6 +5,16 @@ import { PrismaService } from '../common/prisma.service';
 export class UsageService {
   constructor(private prisma: PrismaService) {}
 
+  async recordRowAdded(projectId: string) {
+    // Reuse api_calls counter for now (schema has no row-specific counters)
+    await this.recordApiCall(projectId);
+  }
+
+  async recordRowDeleted(projectId: string) {
+    await this.recordApiCall(projectId);
+  }
+
+
   async getProjectUsage(projectId: string, userId: string) {
     const member = await this.prisma.projectMember.findUnique({
       where: { projectId_userId: { projectId, userId } },
@@ -28,8 +38,7 @@ export class UsageService {
       tables,
       storageBytes: Number(storageStats._sum.sizeBytes ?? 0),
       storageFiles: storageStats._count,
-      recentUsage: recentUsage.map((r: any) => ({
-
+      recentUsage: recentUsage.map((r: any) => ({ 
         date: r.date.toISOString(),
         apiCalls: r.apiCalls,
         storageMb: r.storageMb,
@@ -45,6 +54,15 @@ export class UsageService {
       where: { projectId_date: { projectId, date: today } },
       create: { projectId, date: today, apiCalls: 1 },
       update: { apiCalls: { increment: 1 } },
+    });
+  }
+
+  async recordEmailSent(projectId: string) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    await this.prisma.usageStat.upsert({
+      where: { projectId_date: { projectId, date: today } },
+      create: { projectId, date: today, emailsSent: 1 },
+      update: { emailsSent: { increment: 1 } },
     });
   }
 }

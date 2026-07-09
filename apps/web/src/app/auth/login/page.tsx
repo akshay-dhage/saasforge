@@ -11,6 +11,7 @@ import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/lib/auth-store';
 import { extractError } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { GoogleSignInButton } from '@/components/auth/google-signin-button';
 
 const schema = z.object({
   email: z.string().email('Enter a valid email'),
@@ -31,11 +32,15 @@ export default function LoginPage() {
   } = useForm<FormData>({ resolver: zodResolver(schema) });
 
   const onSubmit = async (data: FormData) => {
+    console.log('Submitting login', { email: data.email });
     try {
+      console.log('Calling authStore.login...');
       await login(data.email, data.password);
+      console.log('Login succeeded, redirecting');
       toast.success('Welcome back!');
       router.push('/dashboard');
     } catch (err) {
+      console.log('Login failed', err);
       toast.error(extractError(err));
     }
   };
@@ -140,6 +145,15 @@ export default function LoginPage() {
           <span className="bg-background px-2 text-muted-foreground">Or</span>
         </div>
       </div>
+
+      <GoogleSignInButton />
+
+      <Link
+        href="/auth/otp-login"
+        className="block w-full text-center rounded-lg border px-4 py-2.5 text-sm font-medium hover:bg-accent transition-colors"
+      >
+        Sign in with an email code
+      </Link>
 
       {/* Register link */}
       <p className="text-center text-sm text-muted-foreground">

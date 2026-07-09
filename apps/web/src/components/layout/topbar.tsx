@@ -3,6 +3,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import { useAuthStore } from '@/lib/auth-store';
 import { LogOut, Settings, ChevronDown } from 'lucide-react';
 import { useState, useRef, useEffect } from 'react';
+import { NotificationBell } from './notification-bell';
 
 function crumbs(p: string) {
   if (p === '/dashboard') return [{ label: 'Dashboard' }];
@@ -50,7 +51,9 @@ export function Topbar() {
         ))}
       </nav>
 
-      <div className="relative" ref={ref}>
+      <div className="flex items-center gap-2">
+        <NotificationBell />
+        <div className="relative" ref={ref}>
         <button onClick={() => setOpen(!open)} className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-muted/50 transition-colors">
           <div className="h-8 w-8 rounded-full bg-gradient-to-br from-primary/60 to-accent/60 flex items-center justify-center text-sm font-semibold text-white">{initials}</div>
           <div className="hidden sm:block text-left">
@@ -74,6 +77,7 @@ export function Topbar() {
             </button>
           </div>
         )}
+        </div>
       </div>
     </header>
   );

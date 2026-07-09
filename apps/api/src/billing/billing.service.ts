@@ -3,6 +3,9 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../common/prisma.service';
+import { EmailService } from '../email/email.service';
+import { UsageService } from '../usage/usage.service';
+import { PushService } from '../push/push.service';
 import Razorpay from 'razorpay';
 import * as crypto from 'crypto';
 import { IsEnum, IsString } from 'class-validator';
@@ -28,14 +31,20 @@ export class BillingService {
   private readonly logger = new Logger(BillingService.name);
   private razorpay: Razorpay | null = null;
 
-  constructor(private prisma: PrismaService, private config: ConfigService) {
+  constructor(
+    private prisma: PrismaService,
+    private config: ConfigService,
+    private emailService: EmailService,
+    private usageService: UsageService,
+    private pushService: PushService,
+  ) {
     const keyId = config.get<string>('RAZORPAY_KEY_ID');
     const keySecret = config.get<string>('RAZORPAY_KEY_SECRET');
     if (keyId && keySecret) {
       this.razorpay = new Razorpay({ key_id: keyId, key_secret: keySecret });
-      this.logger.log('Razorpay initialized');
+      this.logger.log('Billing mode: live (Razorpay configured)');
     } else {
-      this.logger.warn('Razorpay not configured — billing in dev mode');
+      this.logger.warn('Billing mode: dev (Razorpay not configured) — upgrades will be DB-only');
     }
   }
 
@@ -98,7 +107,19 @@ export class BillingService {
       .update(`${dto.razorpay_order_id}|${dto.razorpay_payment_id}`)
       .digest('hex');
 
-    if (generated !== dto.razorpay_signature) throw new BadRequestException('Payment verification failed');
+    if (generated !== dto.razorpay_signature) {
+      // Notify the user their payment failed verification, then surface the error.
+      const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+      if (user) {
+        await this.emailService.sendPaymentFailedEmail(user.email, dto.plan, projectId);
+        await this.pushService.notifyProjectMember(
+          projectId, userId, 'PAYMENT_FAILED',
+          'Payment failed',
+          `We couldn't process your payment for the ${dto.plan} plan.`,
+        );
+      }
+      throw new BadRequestException('Payment verification failed');
+    }
 
     const now = new Date();
     const periodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
@@ -129,6 +150,17 @@ export class BillingService {
         },
       }),
     ]);
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (user) {
+      const amountRupees = (PLAN_PRICES[dto.plan] / 100).toLocaleString('en-IN');
+      await this.emailService.sendPaymentSuccessEmail(user.email, dto.plan, `₹${amountRupees}`, projectId);
+      await this.pushService.notifyProjectMember(
+        projectId, userId, 'PAYMENT_SUCCESS',
+        'Payment successful',
+        `Your ${dto.plan} plan is now active.`,
+      );
+    }
 
     return { success: true };
   }

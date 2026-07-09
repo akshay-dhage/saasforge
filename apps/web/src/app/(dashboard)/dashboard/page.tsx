@@ -16,8 +16,8 @@ export default function DashboardPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-2xl font-bold">{greeting}, {user?.name?.split(' ')[0]} 👋</h1>
-        <p className="text-muted-foreground mt-1 text-sm">Here's an overview of your Nexus workspace.</p>
+{user?.name?.split(' ')[0]}
+Here is an overview of your Nexus workspace.
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

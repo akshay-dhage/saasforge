@@ -1,30 +1,17 @@
 import {
-  Controller,
-  Post,
-  Get,
-  Patch,
-  Delete,
-  Body,
-  UseGuards,
-  Request,
-  HttpCode,
-  HttpStatus,
+  Controller, Post, Get, Patch, Delete, Body,
+  UseGuards, Request, HttpCode, HttpStatus
 } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiPropertyOptional } from '@nestjs/swagger';
-
-
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { AuthService } from './auth.service';
 import {
-  RegisterDto,
-  LoginDto,
-  ForgotPasswordDto,
-  ResetPasswordDto,
-  VerifyEmailDto,
+  RegisterDto, LoginDto, ForgotPasswordDto, ResetPasswordDto, VerifyEmailDto,
+  RequestOtpDto, VerifyOtpDto, GoogleLoginDto, RequestPhoneOtpDto, VerifyPhoneOtpDto,
 } from './auth.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
-import { IsString, MinLength, IsOptional } from 'class-validator';
-import { ApiProperty } from '@nestjs/swagger';
-
+import { RefreshTokenGuard } from './guards/refresh-token.guard';
+import { MinLength, IsOptional, IsString } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 
 class UpdateProfileDto {
@@ -38,8 +25,9 @@ class ChangePasswordDto {
 }
 
 @ApiTags('Auth')
-@Controller('v1/auth')
+@Controller('auth')
 export class AuthController {
+  // In this build, AuthService is referenced by handlers below.
   constructor(private readonly authService: AuthService) {}
 
 
@@ -56,27 +44,62 @@ export class AuthController {
     return this.authService.login(dto);
   }
 
+
+
+
+
+  @Post('otp/request')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request a one-time login code by email' })
+  requestOtp(@Body() dto: RequestOtpDto) {
+    return this.authService.requestOtp(dto.email);
+  }
+
+  @Post('otp/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify a one-time code and log in (creates account if new)' })
+  verifyOtp(@Body() dto: VerifyOtpDto) {
+    return this.authService.verifyOtp(dto.email, dto.code);
+  }
+
+  @Post('otp/request-sms')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request a one-time login code by SMS' })
+  requestPhoneOtp(@Body() dto: RequestPhoneOtpDto) {
+    return this.authService.requestPhoneOtp(dto.phone);
+  }
+
+  @Post('otp/verify-sms')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify an SMS one-time code and log in (creates account if new)' })
+  verifyPhoneOtp(@Body() dto: VerifyPhoneOtpDto) {
+    return this.authService.verifyPhoneOtp(dto.phone, dto.code);
+  }
+
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Log in or sign up with a Google ID token' })
+  googleLogin(@Body() dto: GoogleLoginDto) {
+    return this.authService.googleLogin(dto.idToken);
+  }
+
   @Post('logout')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth('JWT')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Invalidate session' })
   logout(@Request() req: any) {
     return this.authService.logout(req.user.id, req.user.jti);
   }
 
+
   @Post('refresh')
+  @UseGuards(RefreshTokenGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Get new access token using refresh token' })
-  refresh(@Body() body: { refreshToken: string; userId: string }) {
-
-    // NOTE: This endpoint previously relied on a missing RefreshTokenGuard.
-    // It is temporarily unauthenticated at guard-level and validates token via Redis hash.
-    // Jwt refresh tokens are opaque so we accept refreshToken directly.
-    return this.authService.refreshTokens(body.userId, body.refreshToken);
-
+  refresh(@Request() req: any) {
+    return this.authService.refreshTokens(req.user.id, req.user.refreshToken);
   }
-
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
@@ -101,7 +124,6 @@ export class AuthController {
   changePassword(@Request() req: any, @Body() dto: ChangePasswordDto) {
     return this.authService.changePassword(req.user.id, dto.currentPassword, dto.newPassword);
   }
-
 
   @Delete('account')
   @UseGuards(JwtAuthGuard)
@@ -129,6 +151,6 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password using token from email' })
   resetPassword(@Body() dto: ResetPasswordDto) {
-    return this.authService.resetPassword(dto.token, dto.newPassword);
+    return this.authService.resetPassword(dto.token, dto.password);
   }
 }

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCreateProject } from '@/hooks/useApi';
 import { toast } from 'sonner';
-import { ArrowLeft, Loader2, Globe } from 'lucide-react';
+import { ArrowLeft, Loader2, Globe, LayoutTemplate } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 
@@ -55,6 +55,16 @@ export default function NewProjectPage() {
           <p className="text-sm text-muted-foreground">Set up a new backend workspace</p>
         </div>
       </div>
+
+      <Link href="/dashboard/projects/templates" className="block bg-card border border-border hover:border-foreground/30 rounded-xl p-4 transition-colors">
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-lg bg-purple-500/10 flex items-center justify-center shrink-0"><LayoutTemplate className="h-4.5 w-4.5 text-purple-400" /></div>
+          <div>
+            <div className="font-medium text-sm">Start from a template instead</div>
+            <p className="text-xs text-muted-foreground">Get a working schema and sample data — no blank-project setup</p>
+          </div>
+        </div>
+      </Link>
 
       <form onSubmit={handleSubmit} className="bg-card border border-border rounded-2xl p-6 space-y-5">
         <div className="space-y-1.5">

@@ -1,16 +1,47 @@
-import * as Sentry from '@sentry/node';
-Sentry.init({ dsn: process.env.SENTRY_DSN });
-
+// FIX #1: dotenv MUST be loaded before anything else — Sentry reads DSN from env
+// at init time. The original code called Sentry.init() before dotenv.config(),
+// so SENTRY_DSN was always undefined on startup.
 import dotenv from 'dotenv';
-dotenv.config({ path: ['.env.local', '.env'] });
+import * as path from 'path';
+
+const rootEnvPath = path.resolve(__dirname, '../../..', '.env');
+dotenv.config({ path: rootEnvPath });
+
+// Now Sentry can read the DSN correctly
+import * as Sentry from '@sentry/node';
+if (process.env.SENTRY_DSN) {
+  Sentry.init({ dsn: process.env.SENTRY_DSN });
+}
 
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 
+function maskDatabaseUrl(url?: string): string {
+  if (!url) return '';
+  return url.replace(/^(.*?:\/\/)([^:]+):([^@]+)@/, '$1$2:***@');
+}
+
 async function bootstrap() {
+  // FIX #2: Log env load result AFTER dotenv runs (not before)
+  const logger = new Logger('Bootstrap');
+  logger.log(`[env] loaded from: ${rootEnvPath}`);
+  logger.log(`DATABASE_URL loaded: ${!!process.env.DATABASE_URL}`);
+  if (process.env.DATABASE_URL) {
+    logger.log(`DATABASE_URL (masked): ${maskDatabaseUrl(process.env.DATABASE_URL)}`);
+  }
+
+  // FIX #3: Validate required env vars at startup — fail loudly instead of
+  // crashing deep inside a service with a cryptic error
+  const required = ['DATABASE_URL', 'JWT_SECRET', 'JWT_REFRESH_SECRET'];
+  const missing = required.filter((k) => !process.env[k]);
+  if (missing.length > 0) {
+    logger.error(`Missing required env vars: ${missing.join(', ')}`);
+    process.exit(1);
+  }
+
   const app = await NestFactory.create(AppModule, {
     logger: ['log', 'error', 'warn', 'debug'],
   });
@@ -68,8 +99,8 @@ async function bootstrap() {
   // ── Start ─────────────────────────────────────────────────────────────────
   const port = process.env.PORT || 3001;
   await app.listen(port);
-  console.log(`\n🚀 Nexus BaaS API running at http://localhost:${port}/v1`);
-  console.log(`📖 API Docs at http://localhost:${port}/api/docs\n`);
+  logger.log(`\n🚀 Nexus BaaS API running at http://localhost:${port}/v1`);
+  logger.log(`📖 API Docs at http://localhost:${port}/api/docs\n`);
 }
 
 bootstrap();

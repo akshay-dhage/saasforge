@@ -3,6 +3,8 @@ import {
   ConflictException, BadRequestException
 } from '@nestjs/common';
 import { PrismaService } from '../common/prisma.service';
+import { EmailService } from '../email/email.service';
+import { PushService } from '../push/push.service';
 import { IsEmail, IsEnum } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -19,7 +21,11 @@ export class UpdateMemberRoleDto {
 
 @Injectable()
 export class TeamService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private emailService: EmailService,
+    private pushService: PushService,
+  ) {}
 
   async getMembers(projectId: string, userId: string) {
     await this.assertMember(projectId, userId);
@@ -43,10 +49,27 @@ export class TeamService {
     });
     if (exists) throw new ConflictException('User is already a member of this project');
 
-    return this.prisma.projectMember.create({
+    const member = await this.prisma.projectMember.create({
       data: { projectId, userId: target.id, role: dto.role as any, joinedAt: new Date() },
       select: { id: true, role: true, user: { select: { id: true, name: true, email: true } } },
     });
+
+    const project = await this.prisma.project.findUnique({ where: { id: projectId }, select: { name: true } });
+    const frontendUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
+    await this.emailService.sendTeamInviteEmail(
+      target.email,
+      project?.name ?? 'a project',
+      `${frontendUrl}/dashboard/projects/${projectId}`,
+      projectId,
+    );
+    await this.pushService.notifyProjectMember(
+      projectId, target.id, 'INVITE_ACCEPTED',
+      'Added to a project',
+      `You've been added to ${project?.name ?? 'a project'}.`,
+      `${frontendUrl}/dashboard/projects/${projectId}`,
+    );
+
+    return member;
   }
 
   async updateRole(projectId: string, memberId: string, requesterId: string, dto: UpdateMemberRoleDto) {

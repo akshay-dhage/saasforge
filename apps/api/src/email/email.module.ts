@@ -1,4 +1,10 @@
 import { Module } from '@nestjs/common';
-// Implemented on Day 13 (Jun 5)
-@Module({})
+import { EmailService } from './email.service';
+import { UsageModule } from '../usage/usage.module';
+
+@Module({
+  imports: [UsageModule],
+  providers: [EmailService],
+  exports: [EmailService],
+})
 export class EmailModule {}

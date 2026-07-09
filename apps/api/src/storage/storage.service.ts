@@ -31,7 +31,9 @@ export class StorageService {
 
     if (!accountId || !accessKeyId) {
       this.devMode = true;
-      this.logger.warn('R2 not configured — storage in dev mode');
+      this.logger.warn('Storage mode: dev (R2 not configured) — uploads will skip R2 and only write DB');
+    } else {
+      this.logger.log('Storage mode: live (R2 configured)');
     }
     this.s3 = new S3Client({
       region: 'auto',
@@ -72,7 +74,7 @@ export class StorageService {
   // ── Objects ─────────────────────────────────────────────────────────────
   async uploadObject(
     projectId: string, bucketName: string, userId: string,
-    file: Express.Multer.File, customPath?: string,
+    file: any, customPath?: string,
   ) {
     await this.assertMember(projectId, userId);
     const bucket = await this.getBucket(projectId, bucketName);
@@ -110,8 +112,7 @@ export class StorageService {
       where: { bucketId: bucket.id },
       orderBy: { uploadedAt: 'desc' },
     });
-    return objects.map((o: any) => ({
-
+    return objects.map((o: any) => ({ 
       ...o,
       sizeBytes: Number(o.sizeBytes),
       url: bucket.isPublic && this.publicUrl ? `${this.publicUrl}/${o.r2Key}` : undefined,

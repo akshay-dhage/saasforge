@@ -21,6 +21,9 @@ interface AuthState {
   isInitialized: boolean;
   register: (email: string, name: string, password: string) => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
+  requestOtp: (email: string) => Promise<{ expiresInSeconds: number }>;
+  verifyOtp: (email: string, code: string) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   logout: () => Promise<void>;
   fetchMe: () => Promise<void>;
   initialize: () => Promise<void>;
@@ -65,6 +68,40 @@ export const useAuthStore = create<AuthState>()(
         set({ isLoading: true });
         try {
           const { data } = await api.post('/auth/login', { email, password });
+          setTokens(data.accessToken, data.refreshToken);
+          document.cookie = `nexus_session=1; path=/; max-age=900; SameSite=Lax`;
+          set({ user: data.user });
+        } finally {
+          set({ isLoading: false });
+        }
+      },
+
+      requestOtp: async (email) => {
+        set({ isLoading: true });
+        try {
+          const { data } = await api.post('/auth/otp/request', { email });
+          return { expiresInSeconds: data.expiresInSeconds };
+        } finally {
+          set({ isLoading: false });
+        }
+      },
+
+      verifyOtp: async (email, code) => {
+        set({ isLoading: true });
+        try {
+          const { data } = await api.post('/auth/otp/verify', { email, code });
+          setTokens(data.accessToken, data.refreshToken);
+          document.cookie = `nexus_session=1; path=/; max-age=900; SameSite=Lax`;
+          set({ user: data.user });
+        } finally {
+          set({ isLoading: false });
+        }
+      },
+
+      loginWithGoogle: async (idToken) => {
+        set({ isLoading: true });
+        try {
+          const { data } = await api.post('/auth/google', { idToken });
           setTokens(data.accessToken, data.refreshToken);
           document.cookie = `nexus_session=1; path=/; max-age=900; SameSite=Lax`;
           set({ user: data.user });

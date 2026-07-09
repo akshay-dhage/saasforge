@@ -52,7 +52,7 @@ export default function ProjectsPage() {
           </Link>
         </div>
       ) : filtered.length === 0 ? (
-        <p className="text-center py-20 text-sm text-muted-foreground">No projects matching "{search}"</p>
+<p className="text-center py-20 text-sm text-muted-foreground">No projects matching {"\""}{search}{"\""}</p>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map(p => (

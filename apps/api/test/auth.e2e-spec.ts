@@ -8,6 +8,7 @@ import { RedisService } from '../src/common/redis.service';
 // Jest globals (repo currently may not include @types/supertest/@types/jest)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const describe: any;
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const beforeAll: any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -16,6 +17,7 @@ declare const afterAll: any;
 declare const it: any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 declare const expect: any;
+
 
 
 const BASE_URL = '/v1';
@@ -65,7 +67,19 @@ describe('Auth E2E (Day 3)', () => {
 
     const moduleRef = await Test.createTestingModule({
       imports: [AppModule],
-    }).compile();
+    })
+      .overrideProvider(require('../src/email/email.service').EmailService)
+      .useValue({
+        sendVerificationEmail: async () => ({ success: true }),
+        sendWelcomeEmail: async () => ({ success: true }),
+        sendPasswordResetEmail: async () => ({ success: true }),
+        sendOtpEmail: async () => ({ success: true }),
+        sendTeamInviteEmail: async () => ({ success: true }),
+        sendPaymentSuccessEmail: async () => ({ success: true }),
+        sendPaymentFailedEmail: async () => ({ success: true }),
+      })
+      .compile();
+
 
     app = moduleRef.createNestApplication();
     // Mirror apps/api/src/main.ts so E2E URLs match production routing.
@@ -93,6 +107,10 @@ describe('Auth E2E (Day 3)', () => {
   });
 
   it('register/login/me/refresh/logout + password reset flows', async () => {
+    const step = async (_name: string, fn: () => Promise<any>) => {
+      return fn();
+    };
+
     if ((app as any)?.__initError) {
       // Mark as failed clearly if infra missing.
       throw (app as any).__initError;
@@ -103,10 +121,13 @@ describe('Auth E2E (Day 3)', () => {
     const name = 'Test User';
 
     // Register
-    const registerRes = await request(app.getHttpServer())
-      .post(`${BASE_URL}/auth/register`)
-      .send({ email, password, name })
-      .expect(201);
+    const registerRes = await step('REGISTER', async () =>
+      request(app.getHttpServer())
+        .post(`${BASE_URL}/auth/register`)
+        .send({ email, password, name })
+        .expect(201),
+    );
+
 
     expect(registerRes.body).toHaveProperty('accessToken');
     expect(registerRes.body).toHaveProperty('refreshToken');
@@ -117,40 +138,51 @@ describe('Auth E2E (Day 3)', () => {
 
 
     // Me
-    await request(app.getHttpServer())
-      .get(`${BASE_URL}/auth/me`)
-      .set('Authorization', `Bearer ${accessToken}`)
-      .expect(200)
-      .expect((res) => {
-        expect(res.body.email).toBe(email.toLowerCase());
-      });
+    await step('ME', async () =>
+      request(app.getHttpServer())
+        .get(`${BASE_URL}/auth/me`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200)
+        .expect((res) => {
+          expect(res.body.email).toBe(email.toLowerCase());
+        }),
+    );
 
     // Refresh
-    const refreshRes = await request(app.getHttpServer())
-      .post(`${BASE_URL}/auth/refresh`)
-      .send({ refreshToken })
-      .expect(200);
+    const refreshRes = await step('REFRESH', async () =>
+      request(app.getHttpServer())
+        .post(`${BASE_URL}/auth/refresh`)
+        .send({ refreshToken })
+        .expect(200),
+    );
+
 
     expect(refreshRes.body).toHaveProperty('accessToken');
     expect(refreshRes.body).toHaveProperty('refreshToken');
 
     // Login
-    const loginRes = await request(app.getHttpServer())
-      .post(`${BASE_URL}/auth/login`)
-      .send({ email, password })
-      .expect(200);
+    const loginRes = await step('LOGIN', async () =>
+      request(app.getHttpServer())
+        .post(`${BASE_URL}/auth/login`)
+        .send({ email, password })
+        .expect(200),
+    );
+
 
     expect(loginRes.body).toHaveProperty('accessToken');
     expect(loginRes.body).toHaveProperty('refreshToken');
 
     // Forgot password (always 200)
-    await request(app.getHttpServer())
-      .post(`${BASE_URL}/auth/forgot-password`)
-      .send({ email })
-      .expect(200)
-      .expect((res) => {
-        expect(res.body.message).toMatch(/reset link has been sent/i);
-      });
+    await step('FORGOT PASSWORD', async () =>
+      request(app.getHttpServer())
+        .post(`${BASE_URL}/auth/forgot-password`)
+        .send({ email })
+        .expect(200)
+        .expect((res) => {
+          expect(res.body.message).toMatch(/reset link has been sent/i);
+        }),
+    );
+
 
     // Reset password: since we cannot rely on email delivery for token capture,
     // pull token from DB directly via Prisma (test-only).
@@ -164,16 +196,22 @@ describe('Auth E2E (Day 3)', () => {
 
     const newPassword = `NewPass_${Date.now()}!`;
 
-    await request(app.getHttpServer())
-      .post(`${BASE_URL}/auth/reset-password`)
-      .send({ token: record!.token, password: newPassword })
-      .expect(200);
+    await step('RESET PASSWORD', async () =>
+      request(app.getHttpServer())
+        .post(`${BASE_URL}/auth/reset-password`)
+        .send({ token: record!.token, password: newPassword })
+        .expect(200),
+    );
+
 
     // Logout
-    const logoutRes = await request(app.getHttpServer())
-      .post(`${BASE_URL}/auth/logout`)
-      .set('Authorization', `Bearer ${accessToken}`)
-      .expect(200);
+    const logoutRes = await step('LOGOUT', async () =>
+      request(app.getHttpServer())
+        .post(`${BASE_URL}/auth/logout`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200),
+    );
+
 
     expect(logoutRes.body).toHaveProperty('message');
     expect(logoutRes.body.message).toMatch(/logged out/i);
